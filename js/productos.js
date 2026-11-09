@@ -143,7 +143,7 @@ function ventasHistRows(pid){
     .map(function(d){
       var subtotal=(Number(d.precio)||0)*(Number(d.cantidad)||0);
       var c=window.cById(d.clienteId);
-      return [window.fechaCorta(d.fecha),window.esc(c?c.nick||"—":"—"),d.cantidad,window.fmt(d.precio),window.fmt(subtotal),window.esc(d.estadoPago||"Pendiente de Pago"),window.esc(d.estado==="Con_OV"?"Con_OV":"Sin_OV")];
+      return [window.fechaCorta(d.fecha),window.esc(c?c.nick||"—":"—"),window.esc(d.talla||"—"),window.esc(d.color||"—"),d.cantidad,window.fmt(d.precio),window.fmt(subtotal),window.esc(d.estadoPago||"Pendiente de Pago"),window.esc(d.estado==="Con_OV"?"Con_OV":"Sin_OV")];
     });
 }
 
@@ -186,7 +186,7 @@ function fmProducto(id,body){
         '<div class="field"><label>Stock_Inventario (cantidad actualizada)</label><input id="f-stk" type="number" min="0" value="'+stockVal+'" oninput="window.updateEstadoPreview()"/></div>'+
         '<div class="field"><label>Estado_Producto</label><div id="estpreview" style="padding:10px 14px;background:var(--cream);border-radius:10px;font-size:14px;font-weight:700"></div></div>'+
         '<div class="field"><label>Nota del producto</label><textarea id="f-nota" rows="2" placeholder="Notas internas (uso, cuidados, observaciones...)">'+window.esc(p?p.nota||"":"")+'</textarea></div>'+
-        (p?('<div class="field"><label>Movimiento de Ventas</label>'+histTableHTML(["Fecha","Nick","Cantidad","Precio Unitario","SubTotal","Estado de Pago","Estado (Orden de Venta)"],ventasHistRows(p.id))+'</div>'+
+        (p?('<div class="field"><label>Movimiento de Ventas</label>'+histTableHTML(["Fecha","Nick","Talla","Color","Cantidad","Precio Unitario","SubTotal","Estado de Pago","Estado (Orden de Venta)"],ventasHistRows(p.id))+'</div>'+
             '<div class="field"><label>Movimiento de Compra | Inventario</label>'+histTableHTML(["Fecha","Cant.","P. Costo","SubTotal","Proveedor","N° Documento"],comprasHistRows(p.id))+'</div>'):'')+
         '<div class="fftr"><button class="btn btn-s" onclick="window.closeForm()">Cancelar</button><button class="btn btn-p" onclick="saveP('+(id||"null")+')">✓ Guardar</button></div>';
       calcMg();
