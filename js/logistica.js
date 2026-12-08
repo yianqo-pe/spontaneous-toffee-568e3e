@@ -2,7 +2,6 @@
 function renderOrdenes(){
   var q=(document.getElementById("src-o")?document.getElementById("src-o").value:"").toLowerCase();
   var lista=ordenes.filter(function(o){
-    if(!enRango(o.fecha,"o")) return false;
     if(!q) return true;
     var c=cById(o.clienteId);
     var nick=(c&&c.nick||"").toLowerCase();
@@ -79,7 +78,6 @@ var ESTCOLOR={Preparando:"#B8860B",Enviado:"#1565C0",Anulado:"#C62828"};
 var PEDIDO_OPTS=["Preparando","OK"];
 var PEDIDO_COLOR={Preparando:"#B8860B",OK:"#1565C0"};
 function getOInfo(oid){var o=ordenes.find(function(x){return x.id===Number(oid);});if(!o) return null;var c=cById(o.clienteId);var items=o.detalleIds.map(function(id){return detalles.find(function(d){return d.id===id;});}).filter(Boolean);return{o:o,c:c,items:items,total:items.reduce(function(s,d){return s+d.precio*d.cantidad;},0),cant:items.reduce(function(s,d){return s+(Number(d.cantidad)||0);},0)};}
-if(typeof window.normMedio==="undefined"){ window.normMedio=function(v){ return String(v==null?"":v).trim().toLowerCase(); }; }
 function renderEnvios(){
   var q=(document.getElementById("src-e")?document.getElementById("src-e").value:"").toLowerCase();
   var medioSel=document.getElementById("flt-e-medio")?document.getElementById("flt-e-medio").value:"";
@@ -87,8 +85,7 @@ function renderEnvios(){
   var pedSel=document.getElementById("flt-e-pedido")?document.getElementById("flt-e-pedido").value:"";
   var estSel=document.getElementById("flt-e-estado")?document.getElementById("flt-e-estado").value:"";
   var lista=envios.filter(function(e){
-    if(!enRango(e.fechaEnvio,"e")) return false;
-    if(medioSel&&window.normMedio(e.medioEnvio)!==window.normMedio(medioSel)) return false;
+    if(medioSel&&e.medioEnvio!==medioSel) return false;
     if(agSel&&e.agencia!==agSel) return false;
     if(pedSel&&(e.pedido||"Preparando")!==pedSel) return false;
     if(estSel&&(e.estadoEnvio||"Preparando")!==estSel) return false;
@@ -105,22 +102,7 @@ function renderEnvios(){
   });
   var pg=pagSlice("envios",lista);
   document.getElementById("lst-e").innerHTML=(pg.items.length?pg.items.map(function(e){
-    var info=getOInfo(e.ordenId);
-if(!info){
-  return '<div class="card" style="border-left:4px solid #C62828;background:rgba(198,40,40,.04)">'+
-    '<div class="crow">'+
-      '<div style="width:38px;height:38px;border-radius:10px;background:rgba(198,40,40,.15);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0">⚠️</div>'+
-      '<div class="ci">'+
-        '<div class="cn" style="color:#C62828">Orden no encontrada</div>'+
-        '<div class="cm">Este envío apunta a una orden que ya no existe (probablemente fue eliminada). Revísalo o elimínalo con la papelera.</div>'+
-        '<div class="cm">Medio: '+esc(e.medioEnvio||"—")+' · Estado: '+esc(e.estadoEnvio||"Preparando")+(e.nombres?' · '+esc(e.nombres):'')+'</div>'+
-      '</div>'+
-      '<div class="cact" data-noedit>'+
-        '<button class="ib ibd" onclick="delE('+e.id+')" title="Eliminar envío huérfano">'+SVGt+'</button>'+
-      '</div>'+
-    '</div>'+
-  '</div>';
-}
+    var info=getOInfo(e.ordenId);if(!info) return "";
     var ec=ESTCLS[e.estadoEnvio]||"";
     var pedColor=PEDIDO_COLOR[e.pedido]||"var(--gray)";
     var ubic=[e.distrito,e.provincia,e.dpto].filter(Boolean).join(", ");
@@ -159,24 +141,6 @@ function fmEnvio(id,body){
 }
 var ovSel=[];
 
-// ── REORDENAMIENTO DE ITEMS DE ORDEN · P3 (opción A: arrastrar · opción B: botones) ──
-function moverOV(id,destino){
-  var idx=ovSel.indexOf(id);
-  if(idx<0) return;
-  ovSel.splice(idx,1);
-  if(destino==="top") ovSel.unshift(id);
-  else if(destino==="bottom") ovSel.push(id);
-  else if(destino==="up") ovSel.splice(Math.max(0,idx-1),0,id);
-  else if(destino==="down") ovSel.splice(Math.min(ovSel.length,idx+1),0,id);
-  updateDispOV();
-}
-window._dragOVId=null;
-function _clrChk(){ var n=document.querySelectorAll("#idisp .chk"),i; for(i=0;i<n.length;i++){ n[i].style.outline=""; n[i].style.outlineOffset=""; } }
-function dragOVStart(ev,id){ window._dragOVId=id; ev.dataTransfer.effectAllowed="move"; try{ ev.dataTransfer.setData("text/plain",String(id)); }catch(e){} }
-function dragOVOver(ev){ ev.preventDefault(); ev.dataTransfer.dropEffect="move"; _clrChk(); var el=ev.currentTarget; if(el){ el.style.outline="2px dashed var(--pink)"; el.style.outlineOffset="-2px"; } }
-function dragOVDrop(ev,id){ ev.preventDefault(); _clrChk(); var dragId=window._dragOVId; window._dragOVId=null; if(!dragId||dragId===id) return; var di=ovSel.indexOf(dragId), ti=ovSel.indexOf(id); if(di<0||ti<0) return; ovSel.splice(di,1); ti=ovSel.indexOf(id); ovSel.splice(ti,0,dragId); updateDispOV(); }
-function dragOVEnd(ev){ window._dragOVId=null; _clrChk(); }
-window.moverOV=moverOV; window.dragOVStart=dragOVStart; window.dragOVOver=dragOVOver; window.dragOVDrop=dragOVDrop; window.dragOVEnd=dragOVEnd;
 function updateDispOV(){
   var cid=Number(document.getElementById("co-id")?document.getElementById("co-id").value:0);
   var el=document.getElementById("idisp");
@@ -188,42 +152,12 @@ function updateDispOV(){
       return diff!==0?diff:(b.id-a.id);
     });
   if(!disp.length){el.innerHTML='<p style="font-size:13px;color:var(--gray)">No hay items disponibles para esta clienta</p>';return;}
-  // ── P1: los items SELECCIONADOS van primero, en el orden de ovSel; los demas despues (orden fecha ya traido) ──
-var _ovPos={}; ovSel.forEach(function(_id,_i){ _ovPos[_id]=_i; });
-disp=disp.slice().sort(function(a,b){
-  var pa=_ovPos.hasOwnProperty(a.id)?_ovPos[a.id]:Infinity;
-  var pb=_ovPos.hasOwnProperty(b.id)?_ovPos[b.id]:Infinity;
-  if(pa!==pb) return pa-pb;
-  return 0;
-});
   var todosSel=disp.every(function(d){return ovSel.indexOf(d.id)>=0;});
   var html='<div class="chk'+(todosSel?" sel":"")+'" onclick="toggleSelectAllOV()" style="background:rgba(242,196,206,.2);border:1.5px dashed var(--pink)"><div class="chkb">'+(todosSel?SVGck:"")+'</div><div style="flex:1;font-size:13px;font-weight:600">Seleccionar todos ('+disp.length+' items)</div></div>';
-html+=disp.map(function(d){
-  var sel=ovSel.indexOf(d.id)>=0;
-  var mvSt='style="width:28px;height:26px;padding:0;border:1px solid var(--line,#E5DED6);background:var(--cream,#FBF6EF);color:var(--dark,#2C2C2C);border-radius:7px;font-size:13px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center"';
-  var dragAttrs=sel?' draggable="true" ondragstart="dragOVStart(event,'+d.id+')" ondragover="dragOVOver(event)" ondrop="dragOVDrop(event,'+d.id+')" ondragend="dragOVEnd(event)"':'';
-  var ordBtns=sel?(
-    '<div class="chk-ord" data-noedit style="display:flex;flex-direction:column;gap:3px;flex-shrink:0;margin-left:10px;align-items:center">'+
-      '<div style="display:flex;gap:3px">'+
-        '<button type="button" '+mvSt+' onclick="event.stopPropagation();moverOV('+d.id+',\'top\')" title="Mover al inicio">⤒</button>'+
-        '<button type="button" '+mvSt+' onclick="event.stopPropagation();moverOV('+d.id+',\'up\')" title="Subir uno">▲</button>'+
-      '</div>'+
-      '<div style="display:flex;gap:3px">'+
-        '<button type="button" '+mvSt+' onclick="event.stopPropagation();moverOV('+d.id+',\'down\')" title="Bajar uno">▼</button>'+
-        '<button type="button" '+mvSt+' onclick="event.stopPropagation();moverOV('+d.id+',\'bottom\')" title="Mover al final">⤓</button>'+
-      '</div>'+
-    '</div>'
-  ):'';
-  return '<div class="chk'+(sel?" sel":"")+'"'+dragAttrs+' onclick="toggleOV('+d.id+',this)" data-id="'+d.id+'">'+
-    '<div class="chkb">'+(sel?SVGck:"")+'</div>'+
-    '<div style="flex:1;min-width:0">'+
-      '<div style="font-size:13px;font-weight:500">'+fechaCorta(d.fecha)+'| '+esc(d.producto)+'</div>'+
-      '<div style="font-size:11px;color:var(--gray);margin-top:2px">'+esc(d.color||"—")+' · ×'+d.cantidad+' · P.Unit: '+fmt(d.precio)+'</div>'+
-      '<div style="font-size:13px;font-weight:500;margin-top:2px;color:var(--pink)">Sub Total: '+fmt(d.precio*d.cantidad)+'</div>'+
-    '</div>'+
-    ordBtns+
-  '</div>';
-}).join(" ");
+  html+=disp.map(function(d){
+    var sel=ovSel.indexOf(d.id)>=0;
+    return '<div class="chk'+(sel?" sel":"")+'" onclick="toggleOV('+d.id+',this)" data-id="'+d.id+'"><div class="chkb">'+(sel?SVGck:"")+'</div><div style="flex:1"><div style="font-size:13px;font-weight:500">'+fechaCorta(d.fecha)+' | '+esc(d.producto)+'</div><div style="font-size:11px;color:var(--gray);margin-top:2px">'+esc(d.color||"—")+' · ×'+d.cantidad+' · P.Unit: '+fmt(d.precio)+'</div><div style="font-size:13px;font-weight:500;margin-top:2px;color:var(--pink)">Sub Total: '+fmt(d.precio*d.cantidad)+'</div></div></div>';
+  }).join("");
   el.innerHTML=html;
   updSubO();
 }
@@ -260,28 +194,17 @@ function guardarOrdenEnColeccion(obj){
   });
 }
 function delO(id){
-var envAsoc=envios.filter(function(e){return Number(e.ordenId)===Number(id);});
-var msg="¿Eliminar? Los items volverán a Sin_OV.";
-if(envAsoc.length){ msg+=" También se eliminarán "+envAsoc.length+" envío(s) vinculado(s)."; }
-confirm2(msg).then(function(ok){
-if(!ok) return;
-var o=ordenes.find(function(x){return x.id===id;});
-if(o){
-detalles=detalles.map(function(d){return o.detalleIds.indexOf(d.id)>=0?Object.assign({},d,{estado:"Sin_OV"}):d;});
-o.detalleIds.forEach(function(did){ guardarDetalleEnColeccion(detalles.find(function(d){return d.id===did;})); });
-}
-if(envAsoc.length){
-envios=envios.filter(function(e){return Number(e.ordenId)!==Number(id);});
-if(db){
-envAsoc.forEach(function(e){
-db.collection("envios").doc(String(e.id)).delete().catch(function(err){console.error("Error eliminando envío vinculado:",err);setSyncStatus("error","Error al eliminar envío vinculado");});
-});
-}
-}
-ordenes=ordenes.filter(function(x){return x.id!==id;});
-renderOrdenes();renderVentas();renderEnvios();updateNav();
-if(db){db.collection("ordenes").doc(String(id)).delete().catch(function(err){console.error("Error eliminando orden:",err);setSyncStatus("error","Error al eliminar orden");});}
-});
+  confirm2("¿Eliminar? Los items volverán a Sin_OV.").then(function(ok){
+    if(!ok) return;
+    var o=ordenes.find(function(x){return x.id===id;});
+    if(o){
+      detalles=detalles.map(function(d){return o.detalleIds.indexOf(d.id)>=0?Object.assign({},d,{estado:"Sin_OV"}):d;});
+      o.detalleIds.forEach(function(did){ guardarDetalleEnColeccion(detalles.find(function(d){return d.id===did;})); });
+    }
+    ordenes=ordenes.filter(function(x){return x.id!==id;});
+    renderOrdenes();renderVentas();updateNav();
+    if(db){db.collection("ordenes").doc(String(id)).delete().catch(function(err){console.error("Error eliminando orden:",err);setSyncStatus("error","Error al eliminar orden");});}
+  });
 }
 function viewOrden(id){
   var o=ordenes.find(function(x){return x.id===id;});if(!o) return;
