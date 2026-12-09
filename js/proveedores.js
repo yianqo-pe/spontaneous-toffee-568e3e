@@ -6,7 +6,6 @@ function renderProveedores(q){
   var f=proveedores.filter(function(p){
     return p.empresa.toLowerCase().indexOf(q)>=0||(p.contacto||"").toLowerCase().indexOf(q)>=0||(p.ubicacion||"").toLowerCase().indexOf(q)>=0;
   });
-  f=f.filter(function(p){return enRango(p.creado,"pv");});
   f=f.slice().sort(function(a,b){return new Date(b.creado||0)-new Date(a.creado||0);});
   var pg=pagSlice("proveedores",f);
   document.getElementById("lst-pv").innerHTML=(pg.items.length?pg.items.map(function(p){

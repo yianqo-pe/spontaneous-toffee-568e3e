@@ -4,7 +4,6 @@ var cmpItems=[];
 function renderCompras(){
   var q=(document.getElementById("src-c")?document.getElementById("src-c").value:"").toLowerCase();
   var lista=compras.filter(function(c){
-    if(!enRango(c.fecha,"c")) return false;
     if(!q) return true;
     var sum=c.items.reduce(function(s,i){return s+(i.precioUnit||0)*(i.cantidad||0);},0);
     var total=c.montoTotal!=null?c.montoTotal:sum;
@@ -426,65 +425,115 @@ function viewCompra(id){
   document.getElementById("fo").classList.add("open");
 }
 // ==========================================
-// FUNCIÓN delC LIMPIA Y SEGURA
+// FUNCIÓN delC — usa una transacción de Firestore (runTransaction)
+// para que la devolución de stock al eliminar una compra "Ingresado"
+// sea atómica. Es el reverso exacto de regInv y comparte la misma
+// causa raíz (hallazgo D6): lee el stock real desde Firestore en el
+// momento de la transacción, no del catálogo cargado en el navegador.
 // ==========================================
 function delC(id){
   window.confirm2("¿Segura que deseas eliminar esta compra?").then(function(ok){
     if(!ok) return;
-    
-    try {
-      var c = window.compras.find(function(x){ return x.id === id; });
-      if(!c) return;
+    if(!window.db){alert("No hay conexión con la base de datos.");return;}
 
-      if(c.estado === "Ingresado"){
-        var idsInventarioAEliminar = [];
-        
-        c.items.forEach(function(item){
-          var idx = window.productos.findIndex(function(p){ return p.id === item.productoId; });
-          if(idx >= 0){
-            var nuevoStock = Math.max(0, (window.productos[idx].stock || 0) - item.cantidad);
-            window.productos[idx] = Object.assign({}, window.productos[idx], { 
-              stock: nuevoStock, 
-              estadoProducto: window.estProd(nuevoStock) 
-            });
-            if(window.guardarProductoEnColeccion) window.guardarProductoEnColeccion(window.productos[idx], false);
-          }
+    var c = window.compras.find(function(x){ return x.id === id; });
+    if(!c) return;
+
+    var compraRef=window.db.collection("compras").doc(String(id));
+    var idsProductos=(c.items||[]).map(function(item){return item.productoId;}).filter(function(pid){return pid!=null;});
+    var idsUnicos=idsProductos.filter(function(pid,i){return idsProductos.indexOf(pid)===i;});
+    var refsProductos={};
+    idsUnicos.forEach(function(pid){ refsProductos[pid]=window.db.collection("productos").doc(String(pid)); });
+
+    // Las entradas de inventario se identifican por compraId en el arreglo
+    // local: Firestore no permite consultas .where() dentro de una
+    // transacción. Si alguna ya no existiera, transaction.delete() no
+    // hace nada, así que es seguro.
+    var refsInventario=window.inventario
+      .filter(function(i){ return i.compraId===id; })
+      .map(function(e){ return window.db.collection("inventario").doc(String(e.id)); });
+
+    var btn=document.querySelector("#cmp-"+id+" .ibd");
+    if(btn){btn.disabled=true;}
+
+    window.db.runTransaction(function(transaction){
+      var getCompra=transaction.get(compraRef);
+      var getsProductos=idsUnicos.map(function(pid){return transaction.get(refsProductos[pid]);});
+
+      return Promise.all([getCompra].concat(getsProductos)).then(function(results){
+        var compraSnap=results[0];
+        var snapsProductos=results.slice(1);
+
+        if(!compraSnap.exists){ throw new Error("NO_EXISTE"); }
+        var compraData=compraSnap.data();
+        var eraIngresada=compraData.estado==="Ingresado";
+
+        var stockActual={};
+        idsUnicos.forEach(function(pid,i){
+          stockActual[pid]=snapsProductos[i].exists?(Number(snapsProductos[i].data().stock)||0):null;
         });
 
-        var entradas = window.inventario.filter(function(i){ return i.compraId === id; });
-        idsInventarioAEliminar = entradas.map(function(e){ return e.id; });
-        
-        window.inventario = window.inventario.filter(function(i){ return i.compraId !== id; });
-        
-        if(idsInventarioAEliminar.length > 0 && window.borrarInventarioEnColeccion){
-          window.borrarInventarioEnColeccion(idsInventarioAEliminar);
+        var restaCantidades={};
+        if(eraIngresada){
+          (compraData.items||[]).forEach(function(item){
+            if(item.productoId==null) return;
+            restaCantidades[item.productoId]=(restaCantidades[item.productoId]||0)+(Number(item.cantidad)||0);
+          });
         }
-      }
 
-      window.compras = window.compras.filter(function(x){ return x.id !== id; });
-      renderCompras();
-      if(window.updateNav) window.updateNav();
-
-      if(window.db){
-        window.db.collection("compras").doc(String(id)).delete().catch(function(err){
-          console.error("Error eliminando compra:", err);
+        // Escrituras: devolvemos stock solo si la compra estaba Ingresada.
+        Object.keys(restaCantidades).forEach(function(pid){
+          if(stockActual[pid]==null) return;
+          var nuevoStock=Math.max(0,stockActual[pid]-restaCantidades[pid]);
+          transaction.update(refsProductos[pid],{stock:nuevoStock,estadoProducto:window.estProd(nuevoStock)});
         });
+
+        if(eraIngresada){
+          refsInventario.forEach(function(ref){ transaction.delete(ref); });
+        }
+        transaction.delete(compraRef);
+
+        return {eraIngresada:eraIngresada,stockActual:stockActual,restaCantidades:restaCantidades};
+      });
+    }).then(function(resultado){
+      // Confirmado en Firestore: recién aquí tocamos el estado local.
+      if(resultado.eraIngresada){
+        Object.keys(resultado.restaCantidades).forEach(function(pid){
+          if(resultado.stockActual[pid]==null) return;
+          var nuevoStock=Math.max(0,resultado.stockActual[pid]-resultado.restaCantidades[pid]);
+          window.productos=window.productos.map(function(p){
+            return String(p.id)===String(pid)?Object.assign({},p,{stock:nuevoStock,estadoProducto:window.estProd(nuevoStock)}):p;
+          });
+        });
+        window.inventario=window.inventario.filter(function(i){ return i.compraId!==id; });
       }
-    } catch (error) {
-      console.error("Error al eliminar compra:", error);
-      alert("Ocurrió un problema al eliminar la compra: " + error.message);
-    }
+      window.compras=window.compras.filter(function(x){ return x.id!==id; });
+
+      renderCompras();
+      if(window.renderProductosCur) window.renderProductosCur();
+      if(window.renderInvCur) window.renderInvCur();
+      if(window.updateNav) window.updateNav();
+    }).catch(function(error){
+      if(error&&error.message==="NO_EXISTE"){
+        // Ya no existía: probablemente alguien más ya la había eliminado.
+        window.compras=window.compras.filter(function(x){ return x.id!==id; });
+        renderCompras();
+      } else {
+        console.error("Error al eliminar compra:", error);
+        alert("Ocurrió un problema al eliminar la compra: " + (error&&error.message?error.message:error));
+      }
+    }).finally(function(){
+      if(btn){btn.disabled=false;}
+    });
   });
 }
-// INVENTARIO
 function renderInv(q){
   q=q||"";
   var f=productos.filter(function(p){return p.nombre.toLowerCase().indexOf(q.toLowerCase())>=0||(p.codigoQR||"").toLowerCase().indexOf(q.toLowerCase())>=0;});
-  if(rangoActivo("i")) f=f.filter(function(p){return inventario.some(function(i){return i.productoId===p.id&&enRango(i.fecha,"i");});});
   f=f.slice().sort(function(a,b){return b.id-a.id;});
   var pg=pagSlice("inventario",f);
   document.getElementById("lst-i").innerHTML=(pg.items.length?pg.items.map(function(p){
-    var ents=inventario.filter(function(i){return i.productoId===p.id&&enRango(i.fecha,"i");});
+    var ents=inventario.filter(function(i){return i.productoId===p.id;});
     ents=ents.slice().sort(function(a,b){
       var diff=new Date(b.fecha||0)-new Date(a.fecha||0);
       return diff!==0?diff:(b.id-a.id);
@@ -551,20 +600,15 @@ function fillGastosFiltros(){
   var selM=document.getElementById("fg-mes");
   var selC=document.getElementById("fg-cat");
   if(!selA||!selM) return;
-  var anioActual=String(new Date().getFullYear());
-  var mesActualNum=new Date().getMonth()+1;
-  var primeraVez=!window._gastosFiltrosInit;
-  window._gastosFiltrosInit=true;
   var curA=selA.value;
   var anios=gastosAniosDisponibles();
-  var selAnio=primeraVez?anioActual:curA;
-  selA.innerHTML='<option value="">Todos los años</option>'+anios.map(function(a){return '<option value="'+a+'"'+(selAnio===a?' selected':'')+'>'+a+'</option>';}).join(" ");
-  if(selAnio&&anios.indexOf(selAnio)>=0) selA.value=selAnio;
+  selA.innerHTML='<option value="">Todos los años</option>'+anios.map(function(a){return '<option value="'+a+'"'+(curA===a?' selected':'')+'>'+a+'</option>';}).join("");
+  if(curA&&anios.indexOf(curA)>=0) selA.value=curA;
   if(!selM.innerHTML){
-    selM.innerHTML='<option value="">Todos los meses</option>'+MESES_CORTOS.map(function(m,i){return '<option value="'+(i+1)+'"'+((i+1)===mesActualNum?' selected':'')+'>'+m+'</option>';}).join(" ");
+    selM.innerHTML='<option value="">Todos los meses</option>'+MESES_CORTOS.map(function(m,i){return '<option value="'+(i+1)+'">'+m+'</option>';}).join("");
   }
   if(selC&&!selC.innerHTML){
-    selC.innerHTML='<option value="">Todas las categorías</option>'+CAT_GASTO.map(function(c){return '<option value="'+c+'">'+c+'</option>';}).join(" ");
+    selC.innerHTML='<option value="">Todas las categorías</option>'+CAT_GASTO.map(function(c){return '<option value="'+c+'">'+c+'</option>';}).join("");
   }
 }
 function renderGastos(){
@@ -578,7 +622,6 @@ function renderGastos(){
     var matchA=!fa||(g.fecha||"").slice(0,4)===fa;
     var matchM=!fm||Number((g.fecha||"").slice(5,7))===Number(fm);
     var matchC=!fc||resolverCatGasto(g).cat===fc;
-    if(rangoActivo("g")) return matchQ&&matchC&&enRango(g.fecha,"g");
     return matchQ&&matchA&&matchM&&matchC;
   });
   f=f.slice().sort(function(a,b){
@@ -588,7 +631,7 @@ function renderGastos(){
   var totalFiltrado=f.reduce(function(s,g){return s+(Number(g.montoTotal)||0);},0);
   var totBox=document.getElementById("gastos-total");
   if(totBox){
-    totBox.innerHTML='<div class="hero" style="background:linear-gradient(135deg,var(--purple),var(--teal));padding:16px 20px;margin-bottom:0"><div style="font-size:11px;font-weight:600;letter-spacing:1px;opacity:.85;margin-bottom:4px">TOTAL GASTOS '+(rangoActivo("g")?rangoTexto("g"):(fa?fa:"TODOS LOS AÑOS")+(fm?" · "+MESES_CORTOS[Number(fm)-1]:""))+(fc?" · "+fc:"")+'</div><div style="font-family:\'Playfair Display\',serif;font-size:26px;font-weight:600">'+fmt(totalFiltrado)+'</div><div style="font-size:12px;opacity:.8;margin-top:2px">'+f.length+' registro(s)</div></div>';
+    totBox.innerHTML='<div class="hero" style="background:linear-gradient(135deg,var(--purple),var(--teal));padding:16px 20px;margin-bottom:0"><div style="font-size:11px;font-weight:600;letter-spacing:1px;opacity:.85;margin-bottom:4px">TOTAL GASTOS '+(fa?fa:"TODOS LOS AÑOS")+(fm?" · "+MESES_CORTOS[Number(fm)-1]:"")+(fc?" · "+fc:"")+'</div><div style="font-family:\'Playfair Display\',serif;font-size:26px;font-weight:600">'+fmt(totalFiltrado)+'</div><div style="font-size:12px;opacity:.8;margin-top:2px">'+f.length+' registro(s)</div></div>';
   }
   var pg=pagSlice("gastos",f);
   document.getElementById("lst-g").innerHTML=(pg.items.length?pg.items.map(function(g){

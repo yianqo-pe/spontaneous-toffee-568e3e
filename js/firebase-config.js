@@ -15,7 +15,7 @@ export const authInstance = firebase.auth();
 
 // Exponemos "db" de forma global temporalmente para que el resto del sistema antiguo siga funcionando
 window.db = null;
-
+window.docRef = null;
 
 export function initFirestore() {
     window.db = firebase.firestore();

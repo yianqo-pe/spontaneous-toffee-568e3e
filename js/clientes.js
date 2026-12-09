@@ -5,7 +5,6 @@ function catClienteColor(cat){
 function renderClientes(q){
   q=q||"";
   var f=clientes.filter(function(c){return c.nombre.toLowerCase().indexOf(q.toLowerCase())>=0||(c.nick||"").toLowerCase().indexOf(q.toLowerCase())>=0||(c.ciudad||"").toLowerCase().indexOf(q.toLowerCase())>=0;});
-  f=f.filter(function(c){return enRango(c.creado,"cl");});
   f=f.slice().sort(function(a,b){return new Date(b.creado||0)-new Date(a.creado||0);});
   var pg=pagSlice("clientes",f);
   document.getElementById("lst-cl").innerHTML=(pg.items.length?pg.items.map(function(c){
