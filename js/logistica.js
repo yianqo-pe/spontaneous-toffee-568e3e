@@ -1,7 +1,37 @@
 // ORDENES
-function renderOrdenes(){
+// ── Envío de la orden: AGENCIA / DELIVERY-MOTO / PUNTO DE ENTREGA ─────────────
+// (reemplaza al antiguo campo de texto "Dirección"). Las órdenes antiguas que
+// solo tienen "direccion" siguen mostrando ese texto hasta que se editen.
+var ENVIO_ORDEN_OPTS=["AGENCIA","DELIVERY-MOTO","PUNTO DE ENTREGA"];
+var ENVIO_ORDEN_COLOR={"AGENCIA":"#1565C0","DELIVERY-MOTO":"#C0785A","PUNTO DE ENTREGA":"#2E7D32"};
+var ENVIO_ORDEN_ICONO={"AGENCIA":"🏢","DELIVERY-MOTO":"🛵","PUNTO DE ENTREGA":"📍"};
+function envioOrdenNombre(o){ return (o&&(o.envio||o.direccion))||""; }
+function envioOrdenTxt(o){ var n=envioOrdenNombre(o); return (o&&ENVIO_ORDEN_ICONO[o.envio]||"📍")+" "+(n||"—"); }
+function envioOrdenBtnsHTML(o){
+  var sel=(o&&o.envio)||"";
+  var nota=(o&&!o.envio&&o.direccion)?'<div style="font-size:11px;color:var(--gray);margin-top:6px">Esta orden tenía guardado: «'+esc(o.direccion)+'». Elige una opción para actualizarla.</div>':'';
+  return '<div id="envio-ord-btns" style="display:flex;gap:8px">'+ENVIO_ORDEN_OPTS.map(function(p){
+    var active=sel===p, c=ENVIO_ORDEN_COLOR[p];
+    return '<button type="button" class="btn btn-sm" data-envio="'+p+'" aria-pressed="'+(active?"true":"false")+'" onclick="selectEnvioOrdenBtn(\''+p+'\')" style="flex:1;min-width:0;justify-content:center;text-align:center;white-space:normal;line-height:1.2;padding:10px 4px;border:2px solid '+c+';background:'+(active?c:"transparent")+';color:'+(active?"#fff":c)+';font-weight:700">'+ENVIO_ORDEN_ICONO[p]+' '+p+'</button>';
+  }).join("")+'</div><input type="hidden" id="f-envio-ord" value="'+esc(sel)+'"/>'+nota;
+}
+function selectEnvioOrdenBtn(val){
+  var h=document.getElementById("f-envio-ord");
+  if(h) h.value=val;
+  var btns=document.querySelectorAll('[data-envio]');
+  for(var i=0;i<btns.length;i++){
+    var b=btns[i], p=b.getAttribute("data-envio"), c=ENVIO_ORDEN_COLOR[p], active=p===val;
+    b.style.background=active?c:"transparent";
+    b.style.color=active?"#fff":c;
+    b.setAttribute("aria-pressed",active?"true":"false");
+  }
+}
+// Filtros de Órdenes: los usan la vista Lista y la vista Hoja
+// (búsqueda por nick/fecha/celular/# DI y rango Desde–Hasta)
+function ordenesFiltradas(){
   var q=(document.getElementById("src-o")?document.getElementById("src-o").value:"").toLowerCase();
-  var lista=ordenes.filter(function(o){
+  return ordenes.filter(function(o){
+    if(!enRango(o.fecha,"o")) return false;
     if(!q) return true;
     var c=cById(o.clienteId);
     var nick=(c&&c.nick||"").toLowerCase();
@@ -10,7 +40,10 @@ function renderOrdenes(){
     var tel=(c&&c.telefono||"").toLowerCase();
     var numdi=(c&&c.numDI||"").toLowerCase();
     return nick.indexOf(q)>=0||fecha.indexOf(q)>=0||fechaLegible.indexOf(q)>=0||tel.indexOf(q)>=0||numdi.indexOf(q)>=0;
-  }).sort(function(a,b){
+  });
+}
+function renderOrdenesLista(){
+  var lista=ordenesFiltradas().sort(function(a,b){
     var diff=new Date(b.fecha||0)-new Date(a.fecha||0);
     return diff!==0?diff:(b.id-a.id);
   });
@@ -21,7 +54,7 @@ function renderOrdenes(){
     var total=items.reduce(function(s,d){return s+d.precio*d.cantidad;},0);
     var cantTotal=items.reduce(function(s,d){return s+(Number(d.cantidad)||0);},0);
     var envioRel=envios.find(function(e){return e.ordenId===o.id;});
-    return '<div class="card" onclick="cardEdit(event,\'orden\','+o.id+')"><div class="crow" style="margin-bottom:8px"><div style="width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,var(--rose),var(--gold));display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:18px">📦</div><div class="ci"><div class="cn">'+esc(c?c.nombre:"")+'</div><div class="cm"><span>'+esc(c?c.nick:"")+'</span><span>'+o.fecha+'</span></div><div class="cm" style="margin-top:2px"><span style="font-weight:700;background:var(--cream);color:var(--dark);padding:2px 8px;border-radius:8px">OV-'+o.id+'</span>'+(envioRel?'<span>🚚 #'+esc(envioRel.tracking||"SN")+'</span>':'')+'</div></div><div class="ca"><div class="amt">'+fmt(total)+'</div><div class="sub" style="font-size:11px;color:var(--gray);margin-top:2px">Cant. 🛍️ '+cantTotal+'</div>'+bdg("Con_OV")+'</div><div class="cact"><button class="ib" onclick="viewOrden('+o.id+')">'+SVGey+'</button><button class="ib" onclick="openForm(\'orden\','+o.id+')">'+SVGe+'</button><button class="ib ibd" onclick="delO('+o.id+')">'+SVGt+'</button></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">'+'<span style="font-size:11px;color:var(--gray)">📍 '+esc(o.direccion)+'</span></div><div style="display:flex;gap:6px" data-noedit><button class="btn btn-sm" style="flex:1;justify-content:center;background:var(--dark);color:#fff" onclick="descargarReciboOrdenPDF('+o.id+')">⬇ PDF</button><button class="btn btn-sm" style="flex:1;justify-content:center;background:#2E7D32;color:#fff" onclick="descargarReciboOrdenExcel('+o.id+')">⬇ Excel</button></div></div>';
+    return '<div class="card" onclick="cardEdit(event,\'orden\','+o.id+')"><div class="crow" style="margin-bottom:8px"><div style="width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,var(--rose),var(--gold));display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:18px">📦</div><div class="ci"><div class="cn">'+esc(c?c.nombre:"")+'</div><div class="cm"><span>'+esc(c?c.nick:"")+'</span><span>'+o.fecha+'</span></div><div class="cm" style="margin-top:2px"><span style="font-weight:700;background:var(--cream);color:var(--dark);padding:2px 8px;border-radius:8px">OV-'+o.id+'</span>'+(envioRel?'<span>🚚 #'+esc(envioRel.tracking||"SN")+'</span>':'')+'</div></div><div class="ca"><div class="amt">'+fmt(total)+'</div><div class="sub" style="font-size:11px;color:var(--gray);margin-top:2px">Cant. 🛍️ '+cantTotal+'</div>'+bdg("Con_OV")+'</div><div class="cact"><button class="ib" onclick="viewOrden('+o.id+')">'+SVGey+'</button><button class="ib" onclick="openForm(\'orden\','+o.id+')">'+SVGe+'</button><button class="ib ibd" onclick="delO('+o.id+')">'+SVGt+'</button></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">'+'<span style="font-size:11px;color:var(--gray)">'+esc(envioOrdenTxt(o))+'</span></div><div style="display:flex;gap:6px" data-noedit><button class="btn btn-sm" style="flex:1;justify-content:center;background:var(--dark);color:#fff" onclick="descargarReciboOrdenPDF('+o.id+')">⬇ PDF</button><button class="btn btn-sm" style="flex:1;justify-content:center;background:#2E7D32;color:#fff" onclick="descargarReciboOrdenExcel('+o.id+')">⬇ Excel</button></div></div>';
   }).join(""):'<div class="empty"><div style="font-size:32px;margin-bottom:12px">📦</div>Sin órdenes aún</div>')+pagControlHTML("ordenes",pg,"renderOrdenes");
 }
 function fmOrden(id,body){
@@ -35,18 +68,18 @@ function fmOrden(id,body){
     '<div class="frow"><div class="field" style="margin-bottom:0"><label>Fecha</label><input id="f-fecha" type="date" value="'+(o?o.fecha:today())+'"/></div><div class="field" style="margin-bottom:0"><label>Total Orden</label><div id="sto" style="padding:10px 14px;background:rgba(242,196,206,.25);border-radius:10px;font-family:\'Playfair Display\',serif;font-size:17px;font-weight:600;color:var(--pink)">S/ 0.00</div></div></div>'+
     '</div>'+
     '<div class="field"><label>Items de la clienta (marca para agregar o quitar)</label><div id="idisp"><p style="font-size:13px;color:var(--gray)">Selecciona una clienta primero</p></div></div>'+
-    '<div class="field"><label>Dirección *</label><input id="f-dir" type="text" value="'+esc(o?o.direccion||"":"")+'" placeholder="Cra 10 #25-30, Ciudad"/></div>'+
+    '<div class="field"><label>Envío *</label>'+envioOrdenBtnsHTML(o)+'</div>'+
     '<div class="field"><label>Notas</label><input id="f-not" type="text" value="'+esc(o?o.notas||"":"")+'" placeholder="Instrucciones especiales…"/></div>'+
     '<div class="fftr"><button class="btn btn-s" onclick="closeForm()">Cancelar</button><button class="btn btn-p" onclick="saveO('+(id||"null")+')">📦 Generar Orden</button></div>';
   if(o&&o.clienteId) updateDispOV();
 }
 function saveO(id){
   var cid=Number(document.getElementById("co-id").value);
-  var dir=document.getElementById("f-dir").value.trim();
+  var envio=document.getElementById("f-envio-ord").value;
   if(!cid){alert("Selecciona una clienta");return;}
   if(!ovSel.length){alert("Selecciona al menos un item");return;}
-  if(!dir){alert("La dirección es requerida");return;}
-  var obj={clienteId:cid,fecha:document.getElementById("f-fecha").value,detalleIds:ovSel.slice(),direccion:dir,notas:document.getElementById("f-not").value,estado:"Con_OV"};
+  if(!envio){alert("Selecciona el tipo de envío: Agencia, Delivery-Moto o Punto de entrega");return;}
+  var obj={clienteId:cid,fecha:document.getElementById("f-fecha").value,detalleIds:ovSel.slice(),envio:envio,notas:document.getElementById("f-not").value,estado:"Con_OV"};
   var isNewOrden=!id;
   if(id){
     var anterior=ordenes.find(function(o){return o.id===id;});
@@ -69,6 +102,490 @@ function saveO(id){
   closeForm();renderOrdenes();renderVentas();updateNav();
   guardarOrdenEnColeccion(ordenes.find(function(o){return o.id===(id||obj.id);}));
 }
+// ════════════════════════════════════════════════════════════════════════
+// VISTA HOJA DE ÓRDENES (tipo hoja de cálculo) — interruptor Lista | Hoja
+// ════════════════════════════════════════════════════════════════════════
+// - Lista = las tarjetas de siempre. Hoja = tabla con filas y columnas.
+// - Los filtros (búsqueda y Desde–Hasta) son los mismos en las dos vistas
+//   (ordenesFiltradas) y se conservan al cambiar de una a otra.
+// - Se editan en la celda: Fecha, Envío y Notas. Los cambios quedan
+//   "pendientes" (fila resaltada) hasta pulsar [Guardar cambios].
+// - Para cambiar items o clienta se usa ✏️ Editar (abre el formulario).
+// - Guardar escribe SOLO los campos cambiados (update), nunca pisa los demás.
+// ════════════════════════════════════════════════════════════════════════
+
+// Vista elegida (se recuerda en este dispositivo)
+var vistaOrdenes="lista";
+try{ if(localStorage.getItem("jd_vista_ordenes")==="hoja") vistaOrdenes="hoja"; }catch(e){}
+
+var ohEdits={};              // id de orden -> {campo: valor} (cambios sin guardar)
+var ohSort={k:"fecha",dir:-1};
+var ohGuardando=false;
+var ohRepintarPend=false;
+var ohFilasCache=[];         // órdenes filtradas (todas las páginas), para los totales
+var ohInfo={};               // id -> datos calculados (clienta, cantidad, monto, tracking)
+var ohDetMap=null, ohEnvMap=null;
+pagGet("ordenes_hoja").size=50; // la Hoja arranca con 50 filas por página
+
+var OH_COLS=[
+  {k:"ov",h:"OV",w:86,primeroDesc:true},
+  {k:"fecha",h:"Fecha",w:136,primeroDesc:true},
+  {k:"nick",h:"Nick",w:120},
+  {k:"nombre",h:"Nombre",w:150},
+  {k:"celular",h:"Celular",w:110},
+  {k:"docIdent",h:"Doc. Ident.",w:104},
+  {k:"numDI",h:"# DI",w:112},
+  {k:"envio",h:"Envío",w:178},
+  {k:"tracking",h:"Tracking",w:150},
+  {k:"cantidad",h:"Cant. 🛍️",w:96,primeroDesc:true,num:true},
+  {k:"monto",h:"Monto Total",w:122,primeroDesc:true,num:true},
+  {k:"notas",h:"Notas",w:240}
+];
+
+function ohRedondear(n){ return Math.round(n*100)/100; }
+function ohDet(id){
+  id=Number(id);
+  return ordenes.find(function(o){return o.id===id;});
+}
+
+// Datos calculados de una orden (clienta, cantidad total, monto, tracking), con caché por pintado
+function ohInfoDe(o){
+  var i=ohInfo[o.id];
+  if(i) return i;
+  if(!ohDetMap){
+    ohDetMap={}; detalles.forEach(function(d){ ohDetMap[d.id]=d; });
+    ohEnvMap={}; envios.forEach(function(e){ if(!ohEnvMap[e.ordenId]) ohEnvMap[e.ordenId]=e; });
+  }
+  var c=cById(o.clienteId);
+  var cant=0, monto=0;
+  (o.detalleIds||[]).forEach(function(did){
+    var d=ohDetMap[did];
+    if(d){ cant+=(Number(d.cantidad)||0); monto+=(Number(d.precio)||0)*(Number(d.cantidad)||0); }
+  });
+  var e=ohEnvMap[o.id];
+  i=ohInfo[o.id]={
+    nick:(c&&c.nick)||"", nombre:(c&&c.nombre)||"", celular:(c&&c.telefono)||"",
+    docIdent:(c&&c.docIdent)||"", numDI:(c&&c.numDI)||"", red:(c&&c.redSocial)||"",
+    cantidad:cant, monto:ohRedondear(monto),
+    tracking:e?(e.tracking||"SN"):""
+  };
+  return i;
+}
+
+// Valor ORIGINAL (el guardado) de un campo editable
+function ohOriginal(o,k){ return o[k]==null?"":o[k]; }
+// Valor EFECTIVO de un campo editable (con el cambio pendiente, si lo hay)
+function ohCampo(o,k){
+  var ed=ohEdits[o.id];
+  if(ed&&ed[k]!==undefined) return ed[k];
+  return ohOriginal(o,k);
+}
+// Valor de cualquier columna (para ordenar y para los totales)
+function ohValor(o,k){
+  var i=ohInfoDe(o);
+  if(k==="ov") return o.id;
+  if(k==="envio") return ohCampo(o,"envio")||o.direccion||"";
+  if(k==="nick"||k==="nombre"||k==="celular"||k==="docIdent"||k==="numDI"||k==="tracking"||k==="cantidad"||k==="monto") return i[k];
+  return ohCampo(o,k); // fecha, notas
+}
+
+// ¿El valor de un campo es válido? Devuelve el mensaje de error o "".
+function ohErrorCampo(k,val,o){
+  if(k==="fecha") return /^\d{4}-\d{2}-\d{2}$/.test(String(val))?"":"Fecha inválida";
+  if(k==="envio"){
+    if(val==="") return (o&&o.envio)?"Elige un envío":""; // las órdenes antiguas pueden seguir sin envío
+    return ENVIO_ORDEN_OPTS.indexOf(val)>=0?"":"Envío inválido";
+  }
+  return "";
+}
+function ohValidar(o){
+  var errs=[];
+  ["fecha","envio"].forEach(function(k){
+    var e=ohErrorCampo(k,ohCampo(o,k),o);
+    if(e) errs.push(e);
+  });
+  return errs;
+}
+
+// ── Orden ──────────────────────────────────────────────────────────────
+function ohFilasOrdenadas(rows){
+  var k=ohSort.k, dir=ohSort.dir;
+  return rows.slice().sort(function(a,b){
+    var va=ohValor(a,k), vb=ohValor(b,k), r;
+    if(typeof va==="number"&&typeof vb==="number") r=va-vb;
+    else r=String(va).localeCompare(String(vb),"es",{sensitivity:"base",numeric:true});
+    if(r!==0) return r*dir;
+    return b.id-a.id; // desempate: la más reciente arriba
+  });
+}
+function ohOrdenar(k){
+  if(ohSort.k===k){
+    ohSort.dir=-ohSort.dir;
+  } else {
+    var col=OH_COLS.filter(function(c){return c.k===k;})[0];
+    ohSort={k:k,dir:(col&&col.primeroDesc)?-1:1};
+  }
+  pagSetPage("ordenes_hoja",1);
+  renderOrdenes(true);
+}
+
+// ── Pintado ────────────────────────────────────────────────────────────
+function ohEditando(){
+  var a=document.activeElement;
+  return !!(a&&a.closest&&a.closest("#lst-o .hj")&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
+}
+// Al salir de una celda: si había un repintado en espera, se hace ahora.
+function ohFocusOut(){
+  setTimeout(function(){
+    if(ohRepintarPend&&!ohEditando()){
+      ohRepintarPend=false;
+      if(vistaOrdenes==="hoja") renderOrdenes();
+    }
+  },0);
+}
+document.addEventListener("focusout",function(e){
+  var t=e.target;
+  if(t&&t.closest&&t.closest("#lst-o .hj")) ohFocusOut();
+});
+
+function ohCeldaInput(o,k,tipo,attrs){
+  var ed=ohEdits[o.id];
+  var cambiado=!!(ed&&ed[k]!==undefined);
+  var val=ohCampo(o,k);
+  var err=ohErrorCampo(k,val,o);
+  return '<input class="hj-in'+(cambiado?' chg':'')+(err?' bad':'')+'" data-c="'+k+'" type="'+tipo+'" value="'+esc(String(val))+'" '+(attrs||"")+
+    ' oninput="ohCambio('+o.id+',\''+k+'\',this)" onchange="ohCambio('+o.id+',\''+k+'\',this)" onkeydown="ohKey(event,this)"/>';
+}
+function ohCeldaEnvio(o){
+  var ed=ohEdits[o.id];
+  var cambiado=!!(ed&&ed.envio!==undefined);
+  var cur=String(ohCampo(o,"envio")||"");
+  var err=ohErrorCampo("envio",cur,o);
+  var opts=ENVIO_ORDEN_OPTS.map(function(p){
+    return '<option value="'+esc(p)+'"'+(p===cur?' selected':'')+'>'+esc(p)+'</option>';
+  });
+  // Órdenes antiguas (sin envío): la primera opción muestra lo que tenían guardado
+  if(!o.envio) opts.unshift('<option value=""'+(cur===""?' selected':'')+'>'+esc(o.direccion?"— "+o.direccion:"—")+'</option>');
+  return '<select class="hj-in'+(cambiado?' chg':'')+(err?' bad':'')+'" data-c="envio" onchange="ohCambio('+o.id+',\'envio\',this)" onkeydown="ohKey(event,this)">'+opts.join("")+'</select>';
+}
+
+function ohFilaHTML(o){
+  var i=ohInfoDe(o);
+  var sc=i.red==="TikTok"?"#010101":"#C13584";
+  var sucio=!!ohEdits[o.id];
+  return '<tr data-id="'+o.id+'"'+(sucio?' class="dirty"':'')+'>'+
+    '<td class="sticky1"><div class="hj-acc o3">'+
+      '<button type="button" class="hj-ic" data-a="ver" onclick="ohVer('+o.id+')" title="Ver detalle" aria-label="Ver detalle">'+SVGey+'</button>'+
+      '<button type="button" class="hj-ic" data-a="editar" onclick="ohEditar('+o.id+')" title="Editar en el formulario (items, clienta…)" aria-label="Editar">'+SVGe+'</button>'+
+      '<button type="button" class="hj-del" data-a="eliminar" onclick="ohEliminar('+o.id+')" title="Eliminar esta orden" aria-label="Eliminar">'+SVGt+'</button>'+
+    '</div></td>'+
+    '<td class="ro" style="font-weight:700">OV-'+o.id+'</td>'+
+    '<td>'+ohCeldaInput(o,"fecha","date")+'</td>'+
+    '<td class="ro" style="color:'+sc+';font-weight:600">'+esc(i.nick||"—")+'</td>'+
+    '<td class="ro">'+esc(i.nombre||"—")+'</td>'+
+    '<td class="ro">'+esc(i.celular||"—")+'</td>'+
+    '<td class="ro">'+esc(i.docIdent||"—")+'</td>'+
+    '<td class="ro">'+esc(i.numDI||"—")+'</td>'+
+    '<td>'+ohCeldaEnvio(o)+'</td>'+
+    '<td class="ro">'+esc(i.tracking||"—")+'</td>'+
+    '<td class="ro num">'+i.cantidad+'</td>'+
+    '<td class="ro num">'+fmt(i.monto)+'</td>'+
+    '<td>'+ohCeldaInput(o,"notas","text",'placeholder="—"')+'</td>'+
+  '</tr>';
+}
+
+function renderOrdenesHoja(){
+  var cont=document.getElementById("lst-o");
+  if(!cont) return;
+  ohRepintarPend=false;
+  // Se recalculan los datos de apoyo en cada pintado
+  ohInfo={}; ohDetMap=null; ohEnvMap=null;
+  // Cambios pendientes de órdenes que ya no existen (borradas desde otro dispositivo)
+  Object.keys(ohEdits).forEach(function(id){ if(!ohDet(id)) delete ohEdits[id]; });
+
+  var viejo=cont.querySelector(".hj-wrap");
+  var sx=viejo?viejo.scrollLeft:0, sy=viejo?viejo.scrollTop:0;
+
+  var rows=ohFilasOrdenadas(ordenesFiltradas());
+  ohFilasCache=rows;
+  var pg=pagSlice("ordenes_hoja",rows);
+
+  var cabecera='<th class="sticky1" style="min-width:128px;cursor:default"></th>'+OH_COLS.map(function(c){
+    var act=ohSort.k===c.k;
+    var flecha=act?(ohSort.dir===1?" ▲":" ▼"):"";
+    var cls=(c.num?"num":"")+(act?" on":"");
+    return '<th'+(cls?' class="'+cls.trim()+'"':'')+(act?' aria-sort="'+(ohSort.dir===1?"ascending":"descending")+'"':'')+' style="min-width:'+c.w+'px" onclick="ohOrdenar(\''+c.k+'\')" title="Ordenar por '+c.h+'">'+c.h+flecha+'</th>';
+  }).join("");
+
+  var barra='<div class="hj-bar">'+
+    '<button type="button" class="btn btn-p btn-sm" id="oh-save" onclick="ohGuardar()" disabled>💾 Guardar cambios</button>'+
+    '<button type="button" class="btn btn-s btn-sm" id="oh-discard" onclick="ohDescartar()" disabled>↩ Descartar</button>'+
+    '<span class="hj-info" id="oh-info"></span>'+
+  '</div>';
+
+  var cuerpo;
+  if(!pg.items.length){
+    cuerpo='<div class="empty"><div style="font-size:32px;margin-bottom:12px">📦</div>Sin órdenes encontradas</div>';
+  } else {
+    cuerpo='<div class="hj-wrap"><table class="hj"><thead><tr>'+cabecera+'</tr></thead><tbody>'+
+      pg.items.map(ohFilaHTML).join("")+'</tbody></table></div>'+
+      '<div class="hj-tot" id="oh-tot"></div>'+
+      '<div class="hj-hint">Edita Fecha, Envío o Notas tocando la celda · Enter baja a la fila siguiente · Esc deshace esa celda · Toca el encabezado para ordenar · Desliza de lado para ver más columnas. Para cambiar items o clienta usa ✏️ Editar.</div>';
+  }
+  cont.innerHTML=barra+cuerpo+pagControlHTML("ordenes_hoja",pg,"renderOrdenesHoja");
+
+  var wrap=cont.querySelector(".hj-wrap");
+  if(wrap){ wrap.scrollLeft=sx; wrap.scrollTop=sy; }
+  ohActualizarBarra();
+  ohActualizarTotales();
+}
+
+function ohActualizarBarra(){
+  var n=Object.keys(ohEdits).length;
+  var b=document.getElementById("oh-save"), x=document.getElementById("oh-discard"), i=document.getElementById("oh-info");
+  if(b){
+    b.disabled=(n===0||ohGuardando);
+    b.textContent=ohGuardando?"Guardando…":"💾 Guardar cambios"+(n?" ("+n+")":"");
+  }
+  if(x) x.disabled=(n===0||ohGuardando);
+  if(i){
+    i.textContent=n?(n+" fila"+(n===1?"":"s")+" con cambios sin guardar"):"Sin cambios pendientes";
+    i.className="hj-info"+(n?" warn":"");
+  }
+}
+// Totales de TODAS las órdenes filtradas (no solo las de la página visible)
+function ohActualizarTotales(){
+  var el=document.getElementById("oh-tot");
+  if(!el) return;
+  var cant=0,monto=0;
+  ohFilasCache.forEach(function(o){ var i=ohInfoDe(o); cant+=i.cantidad; monto+=i.monto; });
+  el.innerHTML='<span><b>'+ohFilasCache.length+'</b> '+(ohFilasCache.length===1?'orden':'órdenes')+'</span><span><b>'+cant+'</b> uds.</span><span>Total <b>'+fmt(ohRedondear(monto))+'</b></span>';
+}
+
+// ── Edición en la celda ────────────────────────────────────────────────
+function ohGuardarEdit(o,k,val){
+  var igual=(String(val)===String(ohOriginal(o,k)));
+  var ed=ohEdits[o.id];
+  if(igual){
+    if(ed){ delete ed[k]; if(!Object.keys(ed).length) delete ohEdits[o.id]; }
+  } else {
+    if(!ed) ed=ohEdits[o.id]={};
+    ed[k]=val;
+  }
+  return !igual;
+}
+// Sincroniza marcas de "cambiado" y errores de una fila
+function ohRefrescarFila(tr,o,omitir){
+  var ed=ohEdits[o.id];
+  tr.classList.toggle("dirty",!!ed);
+  var els=tr.querySelectorAll("[data-c]");
+  for(var i=0;i<els.length;i++){
+    var el=els[i], k=el.getAttribute("data-c");
+    var cambiado=!!(ed&&ed[k]!==undefined);
+    var err=ohErrorCampo(k,ohCampo(o,k),o);
+    if(el!==omitir){
+      var v=String(ohCampo(o,k));
+      if(el.value!==v) el.value=v;
+    }
+    el.classList.toggle("chg",cambiado);
+    el.classList.toggle("bad",!!err);
+  }
+}
+function ohCambio(id,k,el){
+  var o=ohDet(id);
+  if(!o) return;
+  ohGuardarEdit(o,k,el.value);
+  var tr=el.closest("tr");
+  if(tr) ohRefrescarFila(tr,o,el);
+  ohActualizarBarra();
+}
+
+// Teclado: Enter baja a la fila siguiente (Shift+Enter sube), Esc deshace la celda.
+function ohKey(ev,el){
+  var tr=el.closest("tr");
+  var k=el.getAttribute("data-c");
+  if(ev.key==="Escape"){
+    ev.preventDefault();
+    var o=ohDet(tr.getAttribute("data-id"));
+    if(!o) return;
+    var ed=ohEdits[o.id];
+    if(ed){ delete ed[k]; if(!Object.keys(ed).length) delete ohEdits[o.id]; }
+    el.value=ohCampo(o,k);
+    ohRefrescarFila(tr,o,null);
+    ohActualizarBarra();
+    return;
+  }
+  if(ev.key==="Enter"&&el.tagName==="INPUT"){
+    ev.preventDefault();
+    var sib=ev.shiftKey?tr.previousElementSibling:tr.nextElementSibling;
+    var tgt=sib?sib.querySelector('[data-c="'+k+'"]'):null;
+    if(tgt){
+      tgt.focus();
+      if(tgt.type==="text"){ try{ tgt.select(); }catch(e){} }
+    } else {
+      el.blur();
+    }
+  }
+}
+
+// ── Botones ────────────────────────────────────────────────────────────
+// Solo los campos que cambiaron (así no se pisa nada más de la orden)
+function ohParche(o){
+  var ed=ohEdits[o.id]||{}, p={};
+  if(ed.fecha!==undefined) p.fecha=ed.fecha;
+  if(ed.envio!==undefined&&ed.envio!=="") p.envio=ed.envio;
+  if(ed.notas!==undefined) p.notas=ed.notas;
+  return p;
+}
+function ohEscribir(o){
+  var patch=ohParche(o);
+  if(!Object.keys(patch).length) return Promise.resolve(patch);
+  // update() (no set): si la orden fue eliminada desde otro dispositivo, falla
+  // en vez de volver a crearla a medias.
+  return window.db.collection("ordenes").doc(String(o.id)).update(patch).then(function(){
+    ordenes=ordenes.map(function(x){return x.id===o.id?Object.assign({},x,patch):x;});
+    return patch;
+  });
+}
+
+function ohGuardar(){
+  if(ohGuardando) return;
+  var ids=Object.keys(ohEdits).map(Number);
+  if(!ids.length){ flashScanMsg("No hay cambios por guardar"); return; }
+  if(!window.db){ alert("No hay conexión con la base de datos."); return; }
+  if(navigator.onLine===false){
+    alert("Sin conexión a internet: los cambios NO se guardaron. Reconecta e inténtalo de nuevo (siguen en pantalla).");
+    return;
+  }
+  // Se valida TODO antes de escribir algo: o se guarda todo lo válido o nada.
+  var errores=[];
+  ids.forEach(function(id){
+    var o=ohDet(id);
+    if(!o) return;
+    var errs=ohValidar(o);
+    if(errs.length) errores.push("• OV-"+o.id+" ("+fechaCorta(o.fecha)+"): "+errs.join(", "));
+  });
+  if(errores.length){
+    alert("Corrige estas filas antes de guardar:\n"+errores.slice(0,6).join("\n")+(errores.length>6?"\n…y "+(errores.length-6)+" más":""));
+    return;
+  }
+
+  ohGuardando=true;
+  ohActualizarBarra();
+  var ok=0, fallos=[], cola=ids.slice();
+  function siguiente(){
+    if(!cola.length) return Promise.resolve();
+    var id=cola.shift();
+    var o=ohDet(id);
+    if(!o){ delete ohEdits[id]; return siguiente(); }
+    return Promise.resolve().then(function(){
+      return ohEscribir(o);
+    }).then(function(){
+      delete ohEdits[id];
+      ok++;
+    }).catch(function(err){
+      console.error("Error al guardar orden desde la Hoja:",err);
+      var msg=(err&&err.code==="not-found")?"la orden ya no existe (¿se eliminó en otro dispositivo?)":(err&&err.message?err.message:String(err));
+      fallos.push("• OV-"+id+": "+msg);
+    }).then(siguiente);
+  }
+  siguiente().catch(function(e){ console.error(e); }).then(function(){
+    ohGuardando=false;
+    renderOrdenes(true);
+    if(typeof renderEnvios==="function") renderEnvios();
+    if(window.updateNav) window.updateNav();
+    if(ok) flashScanMsg("✓ "+ok+" orden"+(ok===1?"":"es")+" guardada"+(ok===1?"":"s"));
+    if(fallos.length) alert("No se pudieron guardar "+fallos.length+" fila(s); siguen en pantalla con sus cambios:\n"+fallos.slice(0,6).join("\n"));
+  });
+}
+
+function ohDescartar(){
+  var n=Object.keys(ohEdits).length;
+  if(!n) return;
+  confirm2("¿Descartar los cambios sin guardar de "+n+" fila"+(n===1?"":"s")+"?").then(function(ok){
+    if(!ok) return;
+    ohEdits={};
+    renderOrdenes(true);
+  });
+}
+
+// 👁 Ver: el mismo detalle de la Lista (con sus botones PDF y Excel)
+function ohVer(id){ viewOrden(Number(id)); }
+
+// ✏️ Editar: formulario completo (items, clienta, envío, notas)
+function ohEditar(id){
+  id=Number(id);
+  if(!ohEdits[id]){ window.openForm("orden",id); return; }
+  confirm2("Esta fila tiene cambios sin guardar. Si abres el formulario se descartarán. ¿Abrir de todos modos?").then(function(ok){
+    if(!ok) return;
+    delete ohEdits[id];
+    renderOrdenes(true);
+    window.openForm("orden",id);
+  });
+}
+
+// 🗑 Eliminar: la misma rutina que la Lista (delO): libera los items y borra los envíos vinculados
+function ohEliminar(id){
+  if(ohGuardando){ alert("Espera un momento: se están guardando cambios."); return; }
+  id=Number(id);
+  delO(id,ohEdits[id]?"Los cambios sin guardar de esta fila se perderán.":"");
+}
+
+// ── Interruptor Lista / Hoja ───────────────────────────────────────────
+function actualizarToggleOrdenes(){
+  var a=document.getElementById("vto-lista"), b=document.getElementById("vto-hoja");
+  if(a){ a.classList.toggle("on",vistaOrdenes==="lista"); a.setAttribute("aria-pressed",vistaOrdenes==="lista"?"true":"false"); }
+  if(b){ b.classList.toggle("on",vistaOrdenes==="hoja"); b.setAttribute("aria-pressed",vistaOrdenes==="hoja"?"true":"false"); }
+}
+function setVistaOrdenes(v){
+  v=(v==="hoja")?"hoja":"lista";
+  if(v===vistaOrdenes) return;
+  var n=Object.keys(ohEdits).length;
+  function cambiar(){
+    if(v==="lista") ohEdits={};
+    vistaOrdenes=v;
+    try{ localStorage.setItem("jd_vista_ordenes",v); }catch(e){}
+    renderOrdenes(true);
+  }
+  if(v==="lista"&&n>0){
+    confirm2("Tienes "+n+" fila"+(n===1?"":"s")+" con cambios sin guardar en la Hoja. Si cambias a Lista se descartarán. ¿Continuar?").then(function(ok){ if(ok) cambiar(); });
+    return;
+  }
+  cambiar();
+}
+
+// Aviso del navegador si se intenta cerrar o recargar con cambios sin guardar
+window.addEventListener("beforeunload",function(e){
+  if(Object.keys(ohEdits).length){ e.preventDefault(); e.returnValue=""; }
+});
+
+// Punto de entrada único: reparte según la vista elegida (Lista u Hoja).
+// forzar=true repinta aunque la persona esté escribiendo en una celda.
+function renderOrdenes(forzar){
+  actualizarToggleOrdenes();
+  if(vistaOrdenes==="hoja"){
+    // Si llega un cambio de otro dispositivo mientras se escribe en una celda,
+    // no repintamos (se perdería el cursor): queda pendiente hasta salir de la celda.
+    if(forzar!==true&&ohEditando()){ ohRepintarPend=true; return; }
+    renderOrdenesHoja();
+    return;
+  }
+  renderOrdenesLista();
+}
+
+window.renderOrdenesLista = renderOrdenesLista;
+window.renderOrdenesHoja = renderOrdenesHoja;
+window.ordenesFiltradas = ordenesFiltradas;
+window.setVistaOrdenes = setVistaOrdenes;
+window.ohCambio = ohCambio;
+window.ohOrdenar = ohOrdenar;
+window.ohGuardar = ohGuardar;
+window.ohDescartar = ohDescartar;
+window.ohKey = ohKey;
+window.ohVer = ohVer;
+window.ohEditar = ohEditar;
+window.ohEliminar = ohEliminar;
+
 // ENVIOS
 var MEDIOENV=["Agencia","Delivery Moto","Punto de Entrega"];
 var ESTENV=["Preparando","Enviado","Anulado"];
@@ -78,6 +595,7 @@ var ESTCOLOR={Preparando:"#B8860B",Enviado:"#1565C0",Anulado:"#C62828"};
 var PEDIDO_OPTS=["Preparando","OK"];
 var PEDIDO_COLOR={Preparando:"#B8860B",OK:"#1565C0"};
 function getOInfo(oid){var o=ordenes.find(function(x){return x.id===Number(oid);});if(!o) return null;var c=cById(o.clienteId);var items=o.detalleIds.map(function(id){return detalles.find(function(d){return d.id===id;});}).filter(Boolean);return{o:o,c:c,items:items,total:items.reduce(function(s,d){return s+d.precio*d.cantidad;},0),cant:items.reduce(function(s,d){return s+(Number(d.cantidad)||0);},0)};}
+if(typeof window.normMedio==="undefined"){ window.normMedio=function(v){ return String(v==null?"":v).trim().toLowerCase(); }; }
 function renderEnvios(){
   var q=(document.getElementById("src-e")?document.getElementById("src-e").value:"").toLowerCase();
   var medioSel=document.getElementById("flt-e-medio")?document.getElementById("flt-e-medio").value:"";
@@ -85,7 +603,8 @@ function renderEnvios(){
   var pedSel=document.getElementById("flt-e-pedido")?document.getElementById("flt-e-pedido").value:"";
   var estSel=document.getElementById("flt-e-estado")?document.getElementById("flt-e-estado").value:"";
   var lista=envios.filter(function(e){
-    if(medioSel&&e.medioEnvio!==medioSel) return false;
+    if(!enRango(e.fechaEnvio,"e")) return false;
+    if(medioSel&&window.normMedio(e.medioEnvio)!==window.normMedio(medioSel)) return false;
     if(agSel&&e.agencia!==agSel) return false;
     if(pedSel&&(e.pedido||"Preparando")!==pedSel) return false;
     if(estSel&&(e.estadoEnvio||"Preparando")!==estSel) return false;
@@ -102,11 +621,26 @@ function renderEnvios(){
   });
   var pg=pagSlice("envios",lista);
   document.getElementById("lst-e").innerHTML=(pg.items.length?pg.items.map(function(e){
-    var info=getOInfo(e.ordenId);if(!info) return "";
+    var info=getOInfo(e.ordenId);
+if(!info){
+  return '<div class="card" style="border-left:4px solid #C62828;background:rgba(198,40,40,.04)">'+
+    '<div class="crow">'+
+      '<div style="width:38px;height:38px;border-radius:10px;background:rgba(198,40,40,.15);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0">⚠️</div>'+
+      '<div class="ci">'+
+        '<div class="cn" style="color:#C62828">Orden no encontrada</div>'+
+        '<div class="cm">Este envío apunta a una orden que ya no existe (probablemente fue eliminada). Revísalo o elimínalo con la papelera.</div>'+
+        '<div class="cm">Medio: '+esc(e.medioEnvio||"—")+' · Estado: '+esc(e.estadoEnvio||"Preparando")+(e.nombres?' · '+esc(e.nombres):'')+'</div>'+
+      '</div>'+
+      '<div class="cact" data-noedit>'+
+        '<button class="ib ibd" onclick="delE('+e.id+')" title="Eliminar envío huérfano">'+SVGt+'</button>'+
+      '</div>'+
+    '</div>'+
+  '</div>';
+}
     var ec=ESTCLS[e.estadoEnvio]||"";
     var pedColor=PEDIDO_COLOR[e.pedido]||"var(--gray)";
     var ubic=[e.distrito,e.provincia,e.dpto].filter(Boolean).join(", ");
-    return '<div class="card" onclick="cardEdit(event,\'envio\','+e.id+')"><div class="crow" style="margin-bottom:8px"><div style="width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,var(--teal),var(--gold));display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:18px">🚚</div><div class="ci"><div class="cn">'+esc(e.nombres||(info.c?info.c.nombre:""))+(info.c&&info.c.nick?' <span style="font-weight:700;color:'+(info.c.redSocial==="TikTok"?"#010101":"#C13584")+';font-size:12px">'+esc(info.c.nick)+'</span>':'')+'</div><div class="cm"><span>'+esc(e.medioEnvio||"")+(e.agencia?' · '+esc(e.agencia):'')+'</span><strong>#'+esc(e.tracking||"SN")+'</strong><span style="font-weight:700;background:var(--cream);color:var(--dark);padding:2px 8px;border-radius:8px">'+fechaCortaAno2(e.fechaEnvio)+'</span></div>'+(ubic?'<div class="cm" style="margin-top:2px"><span>📍 '+esc(ubic)+'</span>'+(e.nombreLocal?'<span>· '+esc(e.nombreLocal)+'</span>':'')+'</div>':'')+(e.celular?'<div class="cm" style="margin-top:2px"><span>📱 '+esc(e.celular)+'</span></div>':'')+'</div><div class="ca"><div style="font-size:12px;font-weight:600;margin-bottom:2px">OV-'+e.ordenId+'</div><div style="font-size:11px;color:var(--gray);margin-bottom:4px">Cant. 🛍️ '+info.cant+'</div><span class="bs" style="background:transparent;color:'+(ESTCOLOR[e.estadoEnvio]||"var(--gray)")+';font-weight:700;padding:0">● '+esc(e.estadoEnvio)+'</span><div style="font-size:11px;font-weight:700;color:'+pedColor+';margin-top:3px">Pedido: '+esc(e.pedido||"Preparando")+'</div></div><div class="cact" style="flex-wrap:wrap">'+(e.pedido!=="OK"?'<button class="btn btn-sm" style="background:#1565C0;color:#fff" onclick="marcarPedidoOK('+e.id+')" title="Marcar pedido como OK">✓ OK</button>':'')+(e.estadoEnvio==="Preparando"?'<button class="btn btn-sm" style="background:#2E7D32;color:#fff" onclick="marcarEnviado('+e.id+')" title="Marcar como Enviado y fijar fecha de entrega hoy">🚚 Enviado</button>':'')+'<button class="ib" onclick="openForm(\'envio\','+e.id+')">'+SVGe+'</button><button class="ib ibd" onclick="delE('+e.id+')">'+SVGt+'</button></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px"><span style="font-size:11px;color:var(--gray)">📍 '+esc(info.o.direccion)+'</span></div><div style="display:flex;gap:6px">'+(e.qrImagen?'<button class="btn btn-g btn-sm" style="flex:1;justify-content:center" onclick="descargarQREnvio('+e.id+')">⬇ QR</button>':'')+(e.whatsappDelivery?'<button class="btn btn-sm" style="flex:1;justify-content:center;background:#25D366;color:#fff" onclick="enviarWhatsappDelivery('+e.id+')">📨 Enviar a Delivery</button>':'')+'</div></div>';
+    return '<div class="card" onclick="cardEdit(event,\'envio\','+e.id+')"><div class="crow" style="margin-bottom:8px"><div style="width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,var(--teal),var(--gold));display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:18px">🚚</div><div class="ci"><div class="cn">'+esc(e.nombres||(info.c?info.c.nombre:""))+(info.c&&info.c.nick?' <span style="font-weight:700;color:'+(info.c.redSocial==="TikTok"?"#010101":"#C13584")+';font-size:12px">'+esc(info.c.nick)+'</span>':'')+'</div><div class="cm"><span>'+esc(e.medioEnvio||"")+(e.agencia?' · '+esc(e.agencia):'')+'</span><strong>#'+esc(e.tracking||"SN")+'</strong><span style="font-weight:700;background:var(--cream);color:var(--dark);padding:2px 8px;border-radius:8px">'+fechaCortaAno2(e.fechaEnvio)+'</span></div>'+(ubic?'<div class="cm" style="margin-top:2px"><span>📍 '+esc(ubic)+'</span>'+(e.nombreLocal?'<span>· '+esc(e.nombreLocal)+'</span>':'')+'</div>':'')+(e.celular?'<div class="cm" style="margin-top:2px"><span>📱 '+esc(e.celular)+'</span></div>':'')+'</div><div class="ca"><div style="font-size:12px;font-weight:600;margin-bottom:2px">OV-'+e.ordenId+'</div><div style="font-size:11px;color:var(--gray);margin-bottom:4px">Cant. 🛍️ '+info.cant+'</div><span class="bs" style="background:transparent;color:'+(ESTCOLOR[e.estadoEnvio]||"var(--gray)")+';font-weight:700;padding:0">● '+esc(e.estadoEnvio)+'</span><div style="font-size:11px;font-weight:700;color:'+pedColor+';margin-top:3px">Pedido: '+esc(e.pedido||"Preparando")+'</div></div><div class="cact" style="flex-wrap:wrap">'+(e.pedido!=="OK"?'<button class="btn btn-sm" style="background:#1565C0;color:#fff" onclick="marcarPedidoOK('+e.id+')" title="Marcar pedido como OK">✓ OK</button>':'')+(e.estadoEnvio==="Preparando"?'<button class="btn btn-sm" style="background:#2E7D32;color:#fff" onclick="marcarEnviado('+e.id+')" title="Marcar como Enviado y fijar fecha de entrega hoy">🚚 Enviado</button>':'')+'<button class="ib" onclick="openForm(\'envio\','+e.id+')">'+SVGe+'</button><button class="ib ibd" onclick="delE('+e.id+')">'+SVGt+'</button></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px"><span style="font-size:11px;color:var(--gray)">'+esc(envioOrdenTxt(info.o))+'</span></div><div style="display:flex;gap:6px">'+(e.qrImagen?'<button class="btn btn-g btn-sm" style="flex:1;justify-content:center" onclick="descargarQREnvio('+e.id+')">⬇ QR</button>':'')+(e.whatsappDelivery?'<button class="btn btn-sm" style="flex:1;justify-content:center;background:#25D366;color:#fff" onclick="enviarWhatsappDelivery('+e.id+')">📨 Enviar a Delivery</button>':'')+'</div></div>';
   }).join(""):'<div class="empty"><div style="font-size:32px;margin-bottom:12px">🚚</div>Sin envíos registrados</div>')+pagControlHTML("envios",pg,"renderEnvios");
 }
 function fmEnvio(id,body){
@@ -141,6 +675,24 @@ function fmEnvio(id,body){
 }
 var ovSel=[];
 
+// ── REORDENAMIENTO DE ITEMS DE ORDEN · P3 (opción A: arrastrar · opción B: botones) ──
+function moverOV(id,destino){
+  var idx=ovSel.indexOf(id);
+  if(idx<0) return;
+  ovSel.splice(idx,1);
+  if(destino==="top") ovSel.unshift(id);
+  else if(destino==="bottom") ovSel.push(id);
+  else if(destino==="up") ovSel.splice(Math.max(0,idx-1),0,id);
+  else if(destino==="down") ovSel.splice(Math.min(ovSel.length,idx+1),0,id);
+  updateDispOV();
+}
+window._dragOVId=null;
+function _clrChk(){ var n=document.querySelectorAll("#idisp .chk"),i; for(i=0;i<n.length;i++){ n[i].style.outline=""; n[i].style.outlineOffset=""; } }
+function dragOVStart(ev,id){ window._dragOVId=id; ev.dataTransfer.effectAllowed="move"; try{ ev.dataTransfer.setData("text/plain",String(id)); }catch(e){} }
+function dragOVOver(ev){ ev.preventDefault(); ev.dataTransfer.dropEffect="move"; _clrChk(); var el=ev.currentTarget; if(el){ el.style.outline="2px dashed var(--pink)"; el.style.outlineOffset="-2px"; } }
+function dragOVDrop(ev,id){ ev.preventDefault(); _clrChk(); var dragId=window._dragOVId; window._dragOVId=null; if(!dragId||dragId===id) return; var di=ovSel.indexOf(dragId), ti=ovSel.indexOf(id); if(di<0||ti<0) return; ovSel.splice(di,1); ti=ovSel.indexOf(id); ovSel.splice(ti,0,dragId); updateDispOV(); }
+function dragOVEnd(ev){ window._dragOVId=null; _clrChk(); }
+window.moverOV=moverOV; window.dragOVStart=dragOVStart; window.dragOVOver=dragOVOver; window.dragOVDrop=dragOVDrop; window.dragOVEnd=dragOVEnd;
 function updateDispOV(){
   var cid=Number(document.getElementById("co-id")?document.getElementById("co-id").value:0);
   var el=document.getElementById("idisp");
@@ -152,12 +704,42 @@ function updateDispOV(){
       return diff!==0?diff:(b.id-a.id);
     });
   if(!disp.length){el.innerHTML='<p style="font-size:13px;color:var(--gray)">No hay items disponibles para esta clienta</p>';return;}
+  // ── P1: los items SELECCIONADOS van primero, en el orden de ovSel; los demas despues (orden fecha ya traido) ──
+var _ovPos={}; ovSel.forEach(function(_id,_i){ _ovPos[_id]=_i; });
+disp=disp.slice().sort(function(a,b){
+  var pa=_ovPos.hasOwnProperty(a.id)?_ovPos[a.id]:Infinity;
+  var pb=_ovPos.hasOwnProperty(b.id)?_ovPos[b.id]:Infinity;
+  if(pa!==pb) return pa-pb;
+  return 0;
+});
   var todosSel=disp.every(function(d){return ovSel.indexOf(d.id)>=0;});
   var html='<div class="chk'+(todosSel?" sel":"")+'" onclick="toggleSelectAllOV()" style="background:rgba(242,196,206,.2);border:1.5px dashed var(--pink)"><div class="chkb">'+(todosSel?SVGck:"")+'</div><div style="flex:1;font-size:13px;font-weight:600">Seleccionar todos ('+disp.length+' items)</div></div>';
-  html+=disp.map(function(d){
-    var sel=ovSel.indexOf(d.id)>=0;
-    return '<div class="chk'+(sel?" sel":"")+'" onclick="toggleOV('+d.id+',this)" data-id="'+d.id+'"><div class="chkb">'+(sel?SVGck:"")+'</div><div style="flex:1"><div style="font-size:13px;font-weight:500">'+fechaCorta(d.fecha)+' | '+esc(d.producto)+'</div><div style="font-size:11px;color:var(--gray);margin-top:2px">'+esc(d.color||"—")+' · ×'+d.cantidad+' · P.Unit: '+fmt(d.precio)+'</div><div style="font-size:13px;font-weight:500;margin-top:2px;color:var(--pink)">Sub Total: '+fmt(d.precio*d.cantidad)+'</div></div></div>';
-  }).join("");
+html+=disp.map(function(d){
+  var sel=ovSel.indexOf(d.id)>=0;
+  var mvSt='style="width:28px;height:26px;padding:0;border:1px solid var(--line,#E5DED6);background:var(--cream,#FBF6EF);color:var(--dark,#2C2C2C);border-radius:7px;font-size:13px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center"';
+  var dragAttrs=sel?' draggable="true" ondragstart="dragOVStart(event,'+d.id+')" ondragover="dragOVOver(event)" ondrop="dragOVDrop(event,'+d.id+')" ondragend="dragOVEnd(event)"':'';
+  var ordBtns=sel?(
+    '<div class="chk-ord" data-noedit style="display:flex;flex-direction:column;gap:3px;flex-shrink:0;margin-left:10px;align-items:center">'+
+      '<div style="display:flex;gap:3px">'+
+        '<button type="button" '+mvSt+' onclick="event.stopPropagation();moverOV('+d.id+',\'top\')" title="Mover al inicio">⤒</button>'+
+        '<button type="button" '+mvSt+' onclick="event.stopPropagation();moverOV('+d.id+',\'up\')" title="Subir uno">▲</button>'+
+      '</div>'+
+      '<div style="display:flex;gap:3px">'+
+        '<button type="button" '+mvSt+' onclick="event.stopPropagation();moverOV('+d.id+',\'down\')" title="Bajar uno">▼</button>'+
+        '<button type="button" '+mvSt+' onclick="event.stopPropagation();moverOV('+d.id+',\'bottom\')" title="Mover al final">⤓</button>'+
+      '</div>'+
+    '</div>'
+  ):'';
+  return '<div class="chk'+(sel?" sel":"")+'"'+dragAttrs+' onclick="toggleOV('+d.id+',this)" data-id="'+d.id+'">'+
+    '<div class="chkb">'+(sel?SVGck:"")+'</div>'+
+    '<div style="flex:1;min-width:0">'+
+      '<div style="font-size:13px;font-weight:500">'+fechaCorta(d.fecha)+'| '+esc(d.producto)+'</div>'+
+      '<div style="font-size:11px;color:var(--gray);margin-top:2px">'+esc(d.color||"—")+' · ×'+d.cantidad+' · P.Unit: '+fmt(d.precio)+'</div>'+
+      '<div style="font-size:13px;font-weight:500;margin-top:2px;color:var(--pink)">Sub Total: '+fmt(d.precio*d.cantidad)+'</div>'+
+    '</div>'+
+    ordBtns+
+  '</div>';
+}).join(" ");
   el.innerHTML=html;
   updSubO();
 }
@@ -193,18 +775,30 @@ function guardarOrdenEnColeccion(obj){
     setSyncStatus("error","Error al guardar orden");
   });
 }
-function delO(id){
-  confirm2("¿Eliminar? Los items volverán a Sin_OV.").then(function(ok){
-    if(!ok) return;
-    var o=ordenes.find(function(x){return x.id===id;});
-    if(o){
-      detalles=detalles.map(function(d){return o.detalleIds.indexOf(d.id)>=0?Object.assign({},d,{estado:"Sin_OV"}):d;});
-      o.detalleIds.forEach(function(did){ guardarDetalleEnColeccion(detalles.find(function(d){return d.id===did;})); });
-    }
-    ordenes=ordenes.filter(function(x){return x.id!==id;});
-    renderOrdenes();renderVentas();updateNav();
-    if(db){db.collection("ordenes").doc(String(id)).delete().catch(function(err){console.error("Error eliminando orden:",err);setSyncStatus("error","Error al eliminar orden");});}
-  });
+function delO(id,extra){
+var envAsoc=envios.filter(function(e){return Number(e.ordenId)===Number(id);});
+var msg=(extra?extra+" ":"")+"¿Eliminar? Los items volverán a Sin_OV.";
+if(envAsoc.length){ msg+=" También se eliminarán "+envAsoc.length+" envío(s) vinculado(s)."; }
+confirm2(msg).then(function(ok){
+if(!ok) return;
+var o=ordenes.find(function(x){return x.id===id;});
+if(o){
+detalles=detalles.map(function(d){return o.detalleIds.indexOf(d.id)>=0?Object.assign({},d,{estado:"Sin_OV"}):d;});
+o.detalleIds.forEach(function(did){ guardarDetalleEnColeccion(detalles.find(function(d){return d.id===did;})); });
+}
+if(envAsoc.length){
+envios=envios.filter(function(e){return Number(e.ordenId)!==Number(id);});
+if(db){
+envAsoc.forEach(function(e){
+db.collection("envios").doc(String(e.id)).delete().catch(function(err){console.error("Error eliminando envío vinculado:",err);setSyncStatus("error","Error al eliminar envío vinculado");});
+});
+}
+}
+ordenes=ordenes.filter(function(x){return x.id!==id;});
+delete ohEdits[id]; // si la fila tenía cambios sin guardar en la Hoja, ya no importan
+renderOrdenes(true);renderVentas();renderEnvios();updateNav();
+if(db){db.collection("ordenes").doc(String(id)).delete().catch(function(err){console.error("Error eliminando orden:",err);setSyncStatus("error","Error al eliminar orden");});}
+});
 }
 function viewOrden(id){
   var o=ordenes.find(function(x){return x.id===id;});if(!o) return;
@@ -214,7 +808,7 @@ function viewOrden(id){
   var cantTotal=items.reduce(function(s,d){return s+(Number(d.cantidad)||0);},0);
   var envioRel=envios.find(function(e){return e.ordenId===o.id;});
   document.getElementById("fotitle").textContent="Detalle de Orden";
-  document.getElementById("fobody").innerHTML='<div style="background:rgba(242,196,206,.2);border-radius:12px;padding:13px 17px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center"><div style="font-family:\'Playfair Display\',serif;font-size:16px;font-weight:600">'+esc(c?c.nombre:"")+'</div><span style="font-weight:700;background:#fff;color:var(--dark);padding:3px 10px;border-radius:8px;font-size:12px">OV-'+o.id+'</span></div><div style="font-size:13px;color:var(--gray);margin-top:3px">'+esc(c?c.nick:"")+" · "+o.fecha+(c&&c.telefono?" · 📱 "+esc(c.telefono):"")+'</div></div><div style="font-size:13px;color:var(--gray);margin-bottom:14px">📍 '+esc(o.direccion)+(o.notas?" · 📝 "+esc(o.notas):"")+(envioRel?' · 🚚 Envío #'+esc(envioRel.tracking||"SN"):' · 🚚 Sin envío registrado')+'</div>'+items.map(function(d){return '<div class="hr"><div><div style="font-size:13px;font-weight:500">'+esc(d.producto)+'</div><div style="font-size:11px;color:var(--gray)">Talla '+esc(d.talla)+' · '+esc(d.color)+' ×'+d.cantidad+'</div></div><div style="font-weight:600">'+fmt(d.precio*d.cantidad)+'</div></div>';}).join("")+'<div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:13px;color:var(--gray)"><span>Cant. 🛍️ total</span><span style="font-weight:600">'+cantTotal+'</span></div><div style="display:flex;justify-content:space-between;padding:8px 0 14px;font-family:\'Playfair Display\',serif;font-size:16px;font-weight:600"><span>Total</span><span style="color:var(--pink)">'+fmt(total)+'</span></div><div style="display:flex;gap:8px"><button class="btn btn-p btn-sm" style="flex:1;justify-content:center;background:var(--dark)" onclick="descargarReciboOrdenPDF('+o.id+')">⬇ PDF</button><button class="btn btn-p btn-sm" style="flex:1;justify-content:center;background:#2E7D32" onclick="descargarReciboOrdenExcel('+o.id+')">⬇ Excel</button></div>';
+  document.getElementById("fobody").innerHTML='<div style="background:rgba(242,196,206,.2);border-radius:12px;padding:13px 17px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center"><div style="font-family:\'Playfair Display\',serif;font-size:16px;font-weight:600">'+esc(c?c.nombre:"")+'</div><span style="font-weight:700;background:#fff;color:var(--dark);padding:3px 10px;border-radius:8px;font-size:12px">OV-'+o.id+'</span></div><div style="font-size:13px;color:var(--gray);margin-top:3px">'+esc(c?c.nick:"")+" · "+o.fecha+(c&&c.telefono?" · 📱 "+esc(c.telefono):"")+'</div></div><div style="font-size:13px;color:var(--gray);margin-bottom:14px">'+esc(envioOrdenTxt(o))+(o.notas?" · 📝 "+esc(o.notas):"")+(envioRel?' · 🚚 Envío #'+esc(envioRel.tracking||"SN"):' · 🚚 Sin envío registrado')+'</div>'+items.map(function(d){return '<div class="hr"><div><div style="font-size:13px;font-weight:500">'+esc(d.producto)+'</div><div style="font-size:11px;color:var(--gray)">Talla '+esc(d.talla)+' · '+esc(d.color)+' ×'+d.cantidad+'</div></div><div style="font-weight:600">'+fmt(d.precio*d.cantidad)+'</div></div>';}).join("")+'<div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:13px;color:var(--gray)"><span>Cant. 🛍️ total</span><span style="font-weight:600">'+cantTotal+'</span></div><div style="display:flex;justify-content:space-between;padding:8px 0 14px;font-family:\'Playfair Display\',serif;font-size:16px;font-weight:600"><span>Total</span><span style="color:var(--pink)">'+fmt(total)+'</span></div><div style="display:flex;gap:8px"><button class="btn btn-p btn-sm" style="flex:1;justify-content:center;background:var(--dark)" onclick="descargarReciboOrdenPDF('+o.id+')">⬇ PDF</button><button class="btn btn-p btn-sm" style="flex:1;justify-content:center;background:#2E7D32" onclick="descargarReciboOrdenExcel('+o.id+')">⬇ Excel</button></div>';
   document.getElementById("fo").classList.add("open");
 }
 
@@ -274,6 +868,10 @@ function onOrdenEnvioChange(){
   if(!oid) return;
   var info=getOInfo(oid);
   var c=info?info.c:null;
+  // Medio de envío: se marca según el "Envío" elegido en la orden (sigue siendo editable)
+  var MEDIO_POR_ENVIO={"AGENCIA":"Agencia","DELIVERY-MOTO":"Delivery Moto","PUNTO DE ENTREGA":"Punto de Entrega"};
+  var elMedio=document.getElementById("f-medio");
+  if(elMedio&&info&&info.o.envio&&MEDIO_POR_ENVIO[info.o.envio]) elMedio.value=MEDIO_POR_ENVIO[info.o.envio];
   if(!c) return;
   var set=function(id,val){ var el=document.getElementById(id); if(el&&val) el.value=val; };
   set("f-nombres",c.nombre);
@@ -482,7 +1080,7 @@ function descargarReciboOrdenPDF(id){
   ctx.fillText("Fecha: "+fechaCorta(o.fecha),20,y); y+=20;
   ctx.fillText("Clienta: "+(c?c.nombre:""),20,y); y+=20;
   ctx.fillText("Celular: "+(c&&c.telefono?c.telefono:"—"),20,y); y+=20;
-  ctx.fillText("Dirección: "+(o.direccion||"—"),20,y); y+=24;
+  ctx.fillText("Envío: "+(envioOrdenNombre(o)||"—"),20,y); y+=24;
 
   // Encabezado de tabla
   ctx.font="bold 11px Arial";
@@ -554,7 +1152,7 @@ function descargarReciboOrdenExcel(id){
     ["Fecha",fechaCorta(o.fecha)],
     ["Clienta",c?c.nombre:""],
     ["Celular",c&&c.telefono?c.telefono:"—"],
-    ["Dirección",o.direccion||"—"],
+    ["Envío",envioOrdenNombre(o)||"—"],
     [],
     ["Producto","Cantidad","Precio","SubTotal"],
   ];
@@ -671,6 +1269,7 @@ window.saveO = saveO;
 window.guardarOrdenEnColeccion = guardarOrdenEnColeccion;
 window.delO = delO;
 window.viewOrden = viewOrden;
+window.selectEnvioOrdenBtn = selectEnvioOrdenBtn;
 
 window.renderEnvios = renderEnvios;
 window.marcarPedidoOK = marcarPedidoOK;
