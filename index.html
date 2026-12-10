@@ -179,8 +179,11 @@
     </div>
     <div class="panel" id="panel-ordenes">
       <div class="phdr"><div><div class="psub">Pedidos confirmados</div><div class="ptitle">Órdenes de Venta</div></div><button class="btn btn-p" onclick="openForm('orden',null)">+ Nueva Orden</button></div>
-      <div class="vtog"><button type="button" id="vto-lista" class="on" aria-pressed="true" onclick="setVistaOrdenes('lista')">☰ Lista</button><button type="button" id="vto-hoja" aria-pressed="false" onclick="setVistaOrdenes('hoja')">▦ Hoja</button></div>
-      <div class="sw"><span class="si"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A8A8A" stroke-width="1.8"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span><input type="search" placeholder="Buscar por nick, fecha, WhatsApp o # DI…" oninput="renderOrdenes()" id="src-o"/></div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <div class="vtog" style="margin-bottom:0"><button type="button" id="vto-lista" class="on" aria-pressed="true" onclick="setVistaOrdenes('lista')">☰ Lista</button><button type="button" id="vto-hoja" aria-pressed="false" onclick="setVistaOrdenes('hoja')">▦ Hoja</button></div>
+      <button class="btn btn-p btn-sm" style="background:#2E7D32" onclick="descargarOrdenesFiltradas()">⬇️ Excel (filtro actual)</button>
+    </div>     
+     <div class="sw"><span class="si"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A8A8A" stroke-width="1.8"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span><input type="search" placeholder="Buscar por nick, fecha, WhatsApp o # DI…" oninput="renderOrdenes()" id="src-o"/></div>
       <div class="rng" data-rng="o" data-fn="renderOrdenes" data-pag="ordenes,ordenes_hoja"></div>
       <div id="lst-o"></div>
     </div>

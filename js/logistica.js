@@ -573,6 +573,87 @@ function renderOrdenes(forzar){
   renderOrdenesLista();
 }
 
+// ════════════════════════════════════════════════════════════════════════
+// DESCARGAR EXCEL DE ÓRDENES (según el filtro actual)
+// ════════════════════════════════════════════════════════════════════════
+// - Exporta exactamente las órdenes que se ven con el filtro actual
+//   (búsqueda + Desde–Hasta), de TODAS las páginas, en Lista y en Hoja.
+// - Orden de las filas: en Hoja, el orden elegido en los encabezados;
+//   en Lista, la más reciente arriba (igual que en pantalla).
+// - Usa los datos GUARDADOS (no los cambios pendientes de la Hoja).
+// - Columnas = las de la Hoja + "Productos" al final.
+function descargarOrdenesFiltradas(){
+  if(typeof XLSX==="undefined"){
+    alert("No se pudo cargar el generador de Excel. Revisa tu conexión e inténtalo de nuevo.");
+    return;
+  }
+  var lista=ordenesFiltradas();
+  if(!lista.length){
+    alert("No hay órdenes que coincidan con el filtro actual.");
+    return;
+  }
+  // Datos de apoyo propios (no dependen del último pintado de la Hoja)
+  var detMap={}; detalles.forEach(function(d){ detMap[d.id]=d; });
+  var envMap={}; envios.forEach(function(e){ if(!envMap[e.ordenId]) envMap[e.ordenId]=e; });
+
+  var filas=lista.map(function(o){
+    var c=cById(o.clienteId);
+    var cant=0, monto=0, prods=[];
+    (o.detalleIds||[]).forEach(function(did){
+      var d=detMap[did];
+      if(!d) return;
+      var q=Number(d.cantidad)||0;
+      cant+=q; monto+=(Number(d.precio)||0)*q;
+      var extra=[d.talla,d.color].filter(function(x){return x;}).join(", ");
+      prods.push((d.producto||"")+(extra?" ("+extra+")":"")+" x"+q);
+    });
+    var e=envMap[o.id];
+    return {
+      o:o, ov:o.id, fecha:o.fecha||"",
+      nick:(c&&c.nick)||"", nombre:(c&&c.nombre)||"", celular:(c&&c.telefono)||"",
+      docIdent:(c&&c.docIdent)||"", numDI:(c&&c.numDI)||"",
+      envio:envioOrdenNombre(o), tracking:e?(e.tracking||"SN"):"",
+      cantidad:cant, monto:Math.round(monto*100)/100,
+      notas:o.notas||"", productos:prods.join("; ")
+    };
+  });
+
+  // Mismo orden que se ve en pantalla
+  var k=(vistaOrdenes==="hoja")?ohSort.k:"fecha";
+  var dir=(vistaOrdenes==="hoja")?ohSort.dir:-1;
+  filas.sort(function(a,b){
+    var va=a[k], vb=b[k], r;
+    if(typeof va==="number"&&typeof vb==="number") r=va-vb;
+    else r=String(va).localeCompare(String(vb),"es",{sensitivity:"base",numeric:true});
+    if(r!==0) return r*dir;
+    return b.ov-a.ov; // desempate: la más reciente arriba
+  });
+
+  var datos=[["OV","Fecha","Nick","Nombre","Celular","Doc. Ident.","# DI","Envío","Tracking","Cant.","Monto Total","Notas","Productos"]];
+  filas.forEach(function(f){
+    datos.push([
+      "OV-"+f.ov, fechaCorta(f.fecha), f.nick, f.nombre, f.celular, f.docIdent, f.numDI,
+      f.envio, f.tracking, f.cantidad, f.monto, f.notas, f.productos
+    ]);
+  });
+  var ws=XLSX.utils.aoa_to_sheet(datos);
+  ws["!cols"]=[{wch:10},{wch:16},{wch:20},{wch:26},{wch:13},{wch:12},{wch:13},{wch:18},{wch:16},{wch:7},{wch:13},{wch:30},{wch:48}];
+  ws["!autofilter"]={ref:"A1:M"+datos.length};
+  // Monto con 2 decimales
+  for(var r=1;r<datos.length;r++){
+    var cel=ws[XLSX.utils.encode_cell({r:r,c:10})];
+    if(cel) cel.z="0.00";
+  }
+  var wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,"Órdenes filtradas");
+  XLSX.writeFile(wb,"Ordenes_filtro_"+today()+".xlsx");
+
+  var pend=Object.keys(ohEdits).length;
+  if(vistaOrdenes==="hoja"&&pend>0){
+    flashScanMsg("⚠️ "+pend+" fila"+(pend===1?"":"s")+" con cambios sin guardar no "+(pend===1?"está":"están")+" en el Excel");
+  }
+}
+
 window.renderOrdenesLista = renderOrdenesLista;
 window.renderOrdenesHoja = renderOrdenesHoja;
 window.ordenesFiltradas = ordenesFiltradas;
@@ -585,6 +666,7 @@ window.ohKey = ohKey;
 window.ohVer = ohVer;
 window.ohEditar = ohEditar;
 window.ohEliminar = ohEliminar;
+window.descargarOrdenesFiltradas = descargarOrdenesFiltradas;
 
 // ENVIOS
 var MEDIOENV=["Agencia","Delivery Moto","Punto de Entrega"];
